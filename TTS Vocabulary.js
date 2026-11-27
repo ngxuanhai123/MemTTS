@@ -808,7 +808,13 @@
   }
 
   function readSelector(selectorObj) {
-    const el = document.querySelector(selectorObj.cssPath);
+    let el = null;
+    try {
+      el = document.querySelector(selectorObj.cssPath);
+    } catch (_) {
+      showToast('⚠️ CSS Selector không hợp lệ');
+      return;
+    }
     const text = el ? sanitizeText(el) : '';
     if (text) {
       showToast(`🔊 Đọc: "${text.slice(0, 40)}"`);
@@ -871,8 +877,14 @@
   let rafScheduled = false;
   let mutationDebounceTimer = null;
 
-  function onDOMMutation() {
+  function onDOMMutation(mutations) {
     if (!config.enabled || !config.autoRead) return;
+    if (Array.isArray(mutations) && mutations.every(m => {
+      const t = m.target;
+      return t && t.closest && (t.closest('#mtr-panel') || t.closest('#mtr-toast') || t.closest('#mtr-fab'));
+    })) {
+      return;
+    }
     if (rafScheduled) return;
     rafScheduled = true;
 
@@ -885,9 +897,8 @@
     });
   }
 
-  // Chỉ quan sát childList để tránh lag khi style, canvas hoặc attribute thay đổi
+  // Chỉ quan sát childList để tránh lag khi style, canvas hoặc attribute thay đổi; khởi động an toàn trong init()
   const observer = new MutationObserver(onDOMMutation);
-  observer.observe(document.body, { childList: true, subtree: true, characterData: false, attributes: false });
 
   // SPA Route Change Listener (khi chuyển qua bài học khác mà không reload trang)
   let lastUrl = location.href;
@@ -929,7 +940,7 @@
         break;
       } else {
         const classes = [...el.classList].filter(c => !c.startsWith('mtr-')).slice(0, 2);
-        if (classes.length) selector += '.' + classes.join('.');
+        if (classes.length) selector += '.' + classes.map(c => CSS.escape(c)).join('.');
         const siblings = el.parentElement
           ? [...el.parentElement.children].filter(c => c.tagName === el.tagName)
           : [];
@@ -1451,6 +1462,9 @@
       }
     });
 
+    if (document.body) {
+      observer.observe(document.body, { childList: true, subtree: true, characterData: false, attributes: false });
+    }
     // Khởi động kiểm tra từ đầu tiên sau khi trang nạp
     setTimeout(checkAndReadNewWord, 1200);
   }
